@@ -3,12 +3,20 @@ import { normalizeQty } from '@/lib/quantity';
 
 export type WorkingStock = Map<string, number>;
 
-/** floor(parentStock × ratio) at 3dp qty precision. */
+/**
+ * floor(floor(parentStock) × ratio) at 3dp qty precision.
+ *
+ * Only WHOLE parent packs count: auto-convert on sale breaks whole packs
+ * (server `ensureChildStockViaAutoConvert`), so a partial pack (e.g. 0.5 strip)
+ * contributes nothing. Must match the server's `applyEffectiveSellableStock`.
+ */
 export function floorParentContribution(parentStock: number, ratio: number): number {
   const p = normalizeQty(parentStock);
   const r = normalizeQty(ratio);
   if (p <= 0 || r <= 0) return 0;
-  return Math.floor(normalizeQty(p * r) + 1e-9);
+  const wholePacks = Math.floor(p + 1e-9);
+  if (wholePacks <= 0) return 0;
+  return Math.floor(normalizeQty(wholePacks * r) + 1e-9);
 }
 
 /** ceil(shortfall / ratio) packs needed to cover shortfall. */
@@ -21,7 +29,11 @@ export function packsNeededForShortfall(shortfall: number, ratio: number): numbe
 
 /**
  * Derive physical child from stored effective sellable:
- * effective = childPhys + floor(parentPhys × ratio).
+ * effective = childPhys + floor(floor(parentPhys) × ratio).
+ *
+ * Not clamped at 0: physical child stock can legitimately be negative after
+ * earlier variance sales, and clamping would overstate what is really on hand
+ * (making the app think a sale is covered when the server will reject it).
  */
 export function derivePhysicalChild(
   effectiveChildStock: number,
@@ -29,7 +41,7 @@ export function derivePhysicalChild(
   ratio: number,
 ): number {
   const fromParent = floorParentContribution(parentStock, ratio);
-  return Math.max(0, normalizeQty(normalizeQty(effectiveChildStock) - fromParent));
+  return normalizeQty(normalizeQty(effectiveChildStock) - fromParent);
 }
 
 export function effectiveSellable(

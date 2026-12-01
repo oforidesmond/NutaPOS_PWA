@@ -128,7 +128,10 @@ export function SalesHistoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => syncWorker.onSettled(() => void load({ quiet: true })), [load]);
+  useEffect(() => {
+    // onSettled returns unsubscribe; React runs it on dep change and unmount.
+    return syncWorker.onSettled(() => void load({ quiet: true }));
+  }, [load]);
 
   const syncSummary = !loading ? syncStatusSummary(rows) : null;
 

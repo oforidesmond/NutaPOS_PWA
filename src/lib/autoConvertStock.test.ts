@@ -66,6 +66,37 @@ describe('tryCoverWithAutoConvert', () => {
     expect(result.availableAfter).toBe(0);
   });
 
+  it('ignores partial parent packs in contribution and coverage', () => {
+    const stripTip: AutoConvertTip = { ...tip, conversion_ratio: 13 };
+    expect(floorParentContribution(0.5, 13)).toBe(0);
+    expect(floorParentContribution(1.5, 13)).toBe(13);
+
+    // server effective = 3 phys + 0 (0.5 strip is not convertible) = 3
+    const working = new Map([
+      ['child-1', 3],
+      ['parent-1', 0.5],
+    ]);
+    const short = tryCoverWithAutoConvert(working, 'child-1', 5, stripTip);
+    expect(short.covered).toBe(false);
+    // "System has" now reports what can really be sold (3), not 9.
+    expect(short.availableAfter).toBe(3);
+    expect(tryCoverWithAutoConvert(working, 'child-1', 3, stripTip).covered).toBe(true);
+  });
+
+  it('does not clamp negative physical child (variance history)', () => {
+    // phys -5 + 1 pack of 13 = 8 effective
+    expect(derivePhysicalChild(8, 1, 13)).toBe(-5);
+    const stripTip: AutoConvertTip = { ...tip, conversion_ratio: 13 };
+    const working = new Map([
+      ['child-1', 8],
+      ['parent-1', 1],
+    ]);
+    // 9 needs shortfall 14 -> 2 packs, only 1 available -> not covered (matches server)
+    expect(tryCoverWithAutoConvert(working, 'child-1', 9, stripTip).covered).toBe(false);
+    // 5 needs shortfall 10 -> 1 pack -> covered
+    expect(tryCoverWithAutoConvert(working, 'child-1', 5, stripTip).covered).toBe(true);
+  });
+
   it('without tip, compares ordered to child stock only', () => {
     const working = new Map([['child-1', 2]]);
     expect(tryCoverWithAutoConvert(working, 'child-1', 3, null).covered).toBe(false);
